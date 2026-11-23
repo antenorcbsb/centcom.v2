@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ocorrências ativas · Concelho de Braga</title>
+<script>document.documentElement.classList.add('auth-locked');</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -475,9 +476,46 @@ body.vista-lista .secao{padding:10px 0 4px}
 .btn-vista:hover{border-color:var(--tac-blue);color:var(--text-primary)}
 .btn-vista:focus-visible{outline:2px solid var(--tac-blue);outline-offset:1px}
 .btn-vista svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+/* ==================== LOGIN (igual à dashboard) ==================== */
+html.auth-locked body > *:not(#auth-overlay){visibility:hidden}
+#auth-overlay{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;
+  padding:16px;background:radial-gradient(ellipse at top,#10203d 0%,var(--bg-base) 70%);font-family:var(--font-ui)}
+html.auth-locked #auth-overlay{display:flex}
+.auth-card{width:100%;max-width:360px;background:var(--bg-card);border:1px solid var(--border-strong);
+  border-radius:14px;padding:28px 26px 22px;box-shadow:0 20px 60px rgba(0,0,0,.55),0 0 0 1px rgba(56,189,248,.12) inset}
+.auth-crest{display:flex;justify-content:center;margin-bottom:12px}
+.auth-crest img{height:84px;width:auto;filter:drop-shadow(0 4px 12px rgba(56,189,248,.25))}
+.auth-card h2{margin:0;text-align:center;font-size:18px;font-weight:800;color:var(--text-primary);letter-spacing:.3px}
+.auth-card .auth-sub{margin:4px 0 20px;text-align:center;font-size:12px;color:var(--text-secondary)}
+.auth-card label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);margin:12px 0 6px}
+.auth-card input{width:100%;box-sizing:border-box;padding:11px 12px;font:inherit;font-size:15px;color:var(--text-primary);
+  background:rgba(0,0,0,.3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);outline:none}
+.auth-card input:focus{border-color:var(--tac-blue);box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+.auth-card button{width:100%;margin-top:20px;padding:12px;font:inherit;font-size:15px;font-weight:800;letter-spacing:.4px;
+  color:#04121f;background:var(--tac-blue);border:0;border-radius:var(--radius-sm);cursor:pointer}
+.auth-card button:disabled{opacity:.6;cursor:wait}
+.auth-msg{min-height:18px;margin-top:12px;text-align:center;font-size:12.5px;font-weight:600;color:var(--tac-red)}
+.auth-msg.info{color:var(--text-secondary)}
+.auth-foot{margin-top:10px;text-align:center;font-size:10.5px;color:var(--text-muted)}
+button.session-btn{cursor:pointer;font:inherit;font-family:var(--font-mono);font-size:8.4px}
 </style>
 </head>
 <body>
+<!-- ==================== LOGIN (ecrã de acesso — mesmos utilizadores da dashboard) ==================== -->
+<div id="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+  <form class="auth-card" id="auth-form" autocomplete="on">
+    <div class="auth-crest" id="auth-crest"></div>
+    <h2 id="auth-title">Centro Comunicações</h2>
+    <p class="auth-sub">Acesso reservado a utilizadores autorizados</p>
+    <label for="auth-user">Utilizador</label>
+    <input id="auth-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="auth-pass">Senha</label>
+    <input id="auth-pass" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit" id="auth-btn">Entrar</button>
+    <div class="auth-msg" id="auth-msg"></div>
+    <div class="auth-foot">Sem acesso? Contacte o administrador da dashboard.</div>
+  </form>
+</div>
 <div class="app-layout">
 
   <!-- BARRA DE TÍTULO (igual à dashboard) -->
@@ -497,6 +535,7 @@ body.vista-lista .secao{padding:10px 0 4px}
     <div class="header-actions">
       <div class="sync-panel">
         <div class="sync-item wait" id="sync-dados" title="Última leitura com sucesso das ocorrências (Fogos.pt)"><span class="dot"></span><span class="lbl">Dados</span><span class="val">a ligar…</span></div>
+        <button class="sync-item session-btn ok" id="session-btn" type="button" title="Sessão iniciada — tocar duas vezes para sair"><span class="dot"></span><span class="lbl">Sessão</span><span class="val">—</span></button>
         <button class="sync-item wake-btn warn" id="wake-btn" type="button" hidden title="Impede o ecrã de desligar ou entrar em poupança de energia"><span class="dot"></span><span class="lbl">Ecrã</span><span class="val">tocar p/ ativar</span></button>
         <button class="sync-item wake-btn warn" id="som-btn" type="button" title="O navegador só deixa tocar som depois de um toque na página"><span class="dot"></span><span class="lbl">Som</span><span class="val">tocar p/ ativar</span></button>
       </div>
@@ -1031,11 +1070,15 @@ async function carregarDados(){
     el.textContent = 'Falta o endereço /exec do intermediário em CONFIG.ENDPOINT.';
     el.className = 'estado-ligacao erro'; desenhar(); return;
   }
+  if (!auth.valida(auth.sessao)) return;   // sem sessão o intermediário não entrega dados
   try{
     const dicos = (DISTRITO ? Object.keys(CONCELHOS).filter(d => d !== CONFIG.DICO) : (COM_DISTRITO ? [CONFIG.DICO, ...Object.keys(CONCELHOS).filter(d => d !== CONFIG.DICO)] : [CONFIG.DICO, ...(CONFIG.MOSTRAR_VIZINHOS ? Object.keys(CONFIG.VIZINHOS||{}) : [])])).join(',');
     const url = CONFIG.ENDPOINT + (CONFIG.ENDPOINT.includes('?')?'&':'?') + 'dico=' + dicos
-      + (CONFIG.CHAVE_ACESSO ? '&k=' + encodeURIComponent(CONFIG.CHAVE_ACESSO) : '') + '&_=' + Date.now();
-    const j = await (await fetch(url)).json();
+      + (CONFIG.CHAVE_ACESSO ? '&k=' + encodeURIComponent(CONFIG.CHAVE_ACESSO) : '')
+      + '&t=' + encodeURIComponent(auth.sessao.t) + '&_=' + Date.now();
+    const j = await (await fetch(url, {cache:'no-store'})).json();
+    if (!j.ok && (j.erro === 'sessao' || j.erro === 'sem_acesso')){ sessaoTerminada(); return; }
+    if (!j.ok && j.erro === 'acessos_indisponivel') throw new Error('servidor de acessos indisponível — nova tentativa automática.');
     if (!j.ok) throw new Error(j.erro || 'Resposta inválida do intermediário.');
     const todas = (j.ocorrencias||[]).map(o => ({...o, dico:String(o.dico).padStart(4,'0')}));
     ocorrencias = DISTRITO ? todas.filter(o => o.dico !== CONFIG.DICO && CONCELHOS[o.dico]) : todas.filter(o => o.dico === CONFIG.DICO);
@@ -1853,8 +1896,131 @@ $('wake-btn').addEventListener('click', pedirEcraLigado);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !wakeLock) pedirEcraLigado(); });
 pedirEcraLigado();
 
-/* ---------- Arranque ---------- */
-(async function(){
+/* ==================== LOGIN / ACESSO (o mesmo da dashboard) ====================
+   Usa o Apps Script "Acessos Dashboard CENTCOM" e a mesma sessão guardada no navegador
+   (chave 'centcom_sessao'): quem já entrou na dashboard entra aqui sem novo login, e vice-versa.
+   Sair aqui também termina a sessão da dashboard. Videowall: não expira; restantes: 12 h. */
+const AUTH_URL = 'https://script.google.com/macros/s/AKfycbwUYY5OS9i30DuLzyCWtn05bzFsSSPpbK946jkeZaVjsPwP310H9aZJ0qmKQcoRo4f6/exec';
+const AUTH_KEY = 'centcom_sessao';
+
+const auth = {
+  sessao: null,
+  ler(){ try{ return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); }catch(e){ return null; } },
+  guardar(s){ this.sessao = s; try{ localStorage.setItem(AUTH_KEY, JSON.stringify(s)); }catch(e){} },
+  limpar(){ this.sessao = null; try{ localStorage.removeItem(AUTH_KEY); }catch(e){} },
+  valida(s){ return !!(s && s.t && (!s.exp || Date.now() < s.exp)); }
+};
+
+function mostrarLogin(msg, info){
+  document.documentElement.classList.add('auth-locked');
+  const m = document.getElementById('auth-msg');
+  m.textContent = msg || ''; m.classList.toggle('info', !!info);
+  const btn = document.getElementById('auth-btn'); btn.disabled = false; btn.textContent = 'Entrar';
+  setTimeout(() => { const u = document.getElementById('auth-user'); (u.value ? document.getElementById('auth-pass') : u).focus(); }, 50);
+}
+function esconderLogin(){
+  document.documentElement.classList.remove('auth-locked');
+  document.getElementById('auth-pass').value = '';
+  document.getElementById('auth-msg').textContent = '';
+  renderSessao();
+  // o mapa pode ter sido criado escondido: reajusta-o ao tamanho real
+  setTimeout(() => { try{ if (typeof mapa !== 'undefined' && mapa && mapa.invalidateSize) mapa.invalidateSize(); }catch(e){} }, 100);
+}
+function sessaoTerminada(msg){
+  auth.limpar();
+  mostrarLogin(msg || 'A sessão terminou. Inicie sessão novamente.', true);
+}
+function renderSessao(){
+  const b = document.getElementById('session-btn');
+  if(!b) return;
+  const s = auth.sessao;
+  b.classList.remove('warn');
+  b.querySelector('.val').textContent = s ? (s.nome || '—') : '—';
+  b.title = s ? (s.tipo === 'videowall' ? 'Sessão do videowall (não expira)' :
+    'Sessão expira às ' + new Date(s.exp).toLocaleTimeString('pt-PT', {hour:'2-digit', minute:'2-digit'})) + ' — tocar duas vezes para sair' : '';
+}
+async function terminarSessao(){
+  const t = auth.sessao && auth.sessao.t;
+  auth.limpar();
+  mostrarLogin('Sessão terminada.', true);
+  if(t) try{ await fetch(AUTH_URL, {method:'POST', body: JSON.stringify({a:'logout', t})}); }catch(e){}
+}
+// Confirma no servidor de acessos que a sessão continua ativa (utilizador removido/sessão terminada
+// noutro lado → volta ao login). Sem rede não bloqueia a página.
+async function confirmarSessaoServidor(){
+  const s = auth.sessao;
+  if(!auth.valida(s)) return;
+  try{
+    const res = await fetch(`${AUTH_URL}?a=dados&t=${encodeURIComponent(s.t)}&_ts=${Date.now()}`, {cache:'no-store'});
+    const r = await res.json();
+    if(!r.ok && r.erro === 'sessao') sessaoTerminada();
+  }catch(e){ console.warn('[Sessão] servidor de acessos indisponível', e); }
+}
+
+document.getElementById('auth-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const u = document.getElementById('auth-user').value.trim();
+  const p = document.getElementById('auth-pass').value;
+  const btn = document.getElementById('auth-btn'), msg = document.getElementById('auth-msg');
+  btn.disabled = true; btn.textContent = 'A verificar…'; msg.textContent = ''; msg.classList.remove('info');
+  try{
+    const res = await fetch(AUTH_URL, {method:'POST', body: JSON.stringify({a:'login', u, s:p})});
+    const r = await res.json();
+    if(r.ok){
+      auth.guardar({t:r.t, exp:r.exp, nome:r.nome, tipo:r.tipo});
+      esconderLogin();
+      arrancarPagina();
+      return;
+    }
+    mostrarLogin(r.erro === 'bloqueado' ? `Demasiadas tentativas. Aguarde ${r.min || 15} minutos.` : 'Utilizador ou senha incorretos.');
+  }catch(e){
+    console.error('[Login]', e);
+    mostrarLogin('Sem ligação ao servidor de acessos. Tente de novo.');
+  }
+});
+
+// Emblema da barra de título reaproveitado no ecrã de login
+(function(){
+  const img = document.getElementById('emblema');
+  if(img){ const c = img.cloneNode(); c.removeAttribute('id'); document.getElementById('auth-crest').appendChild(c); }
+})();
+
+// Botão "Sessão": 1.º toque pede confirmação, 2.º toque (em 4 s) termina a sessão
+(function(){
+  const b = document.getElementById('session-btn');
+  let armado = null;
+  b.addEventListener('click', () => {
+    if(armado){ clearTimeout(armado); armado = null; terminarSessao(); return; }
+    b.classList.add('warn'); b.querySelector('.val').textContent = 'sair? tocar de novo';
+    armado = setTimeout(() => { armado = null; renderSessao(); }, 4000);
+  });
+})();
+
+// Validade local a cada minuto (as normais expiram ao fim de 12 h) e confirmação no servidor a cada 30 min
+setInterval(() => {
+  if(auth.sessao && !auth.valida(auth.sessao)) sessaoTerminada('A sessão expirou (12 h). Inicie sessão novamente.');
+}, 60 * 1000);
+setInterval(confirmarSessaoServidor, 30 * 60 * 1000);
+
+// Login/saída feitos noutra aba (dashboard ou outra página de ocorrências) refletem-se aqui
+window.addEventListener('storage', (ev) => {
+  if(ev.key !== AUTH_KEY) return;
+  const s = auth.ler();
+  if(auth.valida(s)){
+    auth.sessao = s;
+    if(document.documentElement.classList.contains('auth-locked')){ esconderLogin(); arrancarPagina(); }
+    else renderSessao();
+  } else if(auth.sessao){
+    auth.sessao = null;
+    mostrarLogin('Sessão terminada.', true);
+  }
+});
+
+/* ---------- Arranque (só depois do login) ---------- */
+let _paginaArrancada = false;
+async function arrancarPagina(){
+  if (_paginaArrancada) return;
+  _paginaArrancada = true;
   // no distrito os 14 contornos podem demorar: as ocorrências não ficam à espera deles
   if (DISTRITO) carregarContorno(); else await carregarContorno();
   if (!DISTRITO){
@@ -1865,7 +2031,11 @@ pedirEcraLigado();
   await carregarDados();
   setInterval(carregarDados, CONFIG.ATUALIZAR_SEG * 1000);
   setInterval(desenhar, 60000); // atualiza os "há X min"
-})();
+}
+
+auth.sessao = auth.ler();
+if(auth.valida(auth.sessao)){ esconderLogin(); arrancarPagina(); confirmarSessaoServidor(); }
+else { auth.limpar(); mostrarLogin(); }
 </script>
 </body>
 </html>
