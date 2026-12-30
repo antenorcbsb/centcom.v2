@@ -2447,8 +2447,23 @@ function canalVisivel(row){
 function activeCanais(){
   return avisosPrimeiro(sortByStartTime(state.canais.filter(canalVisivel), r => getCol(r, 'Horario')), 'Horario');
 }
+// Os INOP vêm SÓ do IFPROTEC: coluna K "IFPROTEC dd/mm/aaaa hh:mm" da folha Veículos, escrita pelo
+// script IfpVeiculos.gs. O "INOP" escrito à mão na coluna Estado é ignorado.
+const IFP_ATRASO_MIN = 20;   // sem leitura do IFPROTEC há mais de X minutos → aviso no quadro
+function colunaIfprotec(){
+  return Object.keys(state.veiculos[0] || {}).find(k => stripDiacritics(k).startsWith('ifprotec')) || '';
+}
 function activeVeiculosInop(){
-  return state.veiculos.filter(row => stripDiacritics(findCol(row, ['estado'])).includes('inop'));
+  const k = colunaIfprotec();
+  return k ? state.veiculos.filter(row => stripDiacritics(row[k]).trim() === 'inop') : [];
+}
+// '' = leitura em dia; caso contrário, o texto do aviso
+function avisoIfprotec(){
+  if(!state.veiculos.length) return '';
+  const m = colunaIfprotec().match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{1,2}):(\d{2})/);
+  if(!m) return 'Sem leitura do IFPROTEC';
+  const lido = new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]);
+  return (Date.now() - lido.getTime() > IFP_ATRASO_MIN * 60000) ? `IFPROTEC sem leitura desde ${m[1]}/${m[2]} ${m[4]}:${m[5]}` : '';
 }
 function formatElapsedSince(dateStr){
   const d = parseDatePT(dateStr);
@@ -2724,7 +2739,13 @@ function renderVeiculos(){
   sumEl.innerHTML = items.length
     ? `<span class="veic-sum-chip total"><b>${items.length}</b> INOP</span>`
     : '';
+  const avisoIfp = avisoIfprotec();
+  if(avisoIfp && items.length) sumEl.innerHTML += `<span class="veic-sum-chip" style="color:#fbbf24;border-color:#fbbf24">⚠ ${escapeHtml(avisoIfp)}</span>`;
 
+  if(!items.length && avisoIfp){
+    body.innerHTML = `<div class="empty-state" style="color:#fbbf24"><span>⚠ ${escapeHtml(avisoIfp)}</span><span>Confirmar o estado das viaturas no IFPROTEC.</span></div>`;
+    return;
+  }
   if(!items.length){
     body.innerHTML = '<div class="empty-state" style="color:var(--tac-emerald)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><span>Todas as viaturas em estado 100% operacional.</span></div>';
     return;
